@@ -1,21 +1,494 @@
 {
   "video_automations": [
     {
+      "media_id": "18012757892990829",
+      "permalink": "https://www.instagram.com/reel/DE-c3YMybjt/",
+      "caption": "Now cars can fly! #reels #elonmusk #tesla",
+      "thumbnail_url": "https://scontent.cdninstagram.com/v/t51.71878-15/863999028_1741620976951494_7607492685914882852_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=108&ccb=7-5&_nc_sid=18de74&efg=eyJlZmdfdGFnIjoiQ0xJUFMuYmVzdF9pbWFnZV91cmxnZW4uQzMifQ%3D%3D&_nc_ohc=LN7DnpNf9ukQ7kNvwHduBBA&_nc_oc=AdoNAbYX1hO3x-6U64RdkP6I5zho7XrH92gLwwIpJthWfuOYGttUdOcLByereSryppalHSNz5JlZwWq4ywK3NU5V&_nc_zt=23&_nc_ht=scontent.cdninstagram.com&edm=AFF3FJ0EAAAA&_nc_gid=QUAb-ZHBM8bvtLlkPwqVqw&_nc_tpa=Q5bMBQKyryaENlPvhi3WKSRzFzhAiB9u-YuWaQRXGNUqJIkQJybEL5mliI8mDkrsC4Y45HCqsMHptemu3A&_nc_ct=RQosPBUKFQQAAAA&oh=00_AQTVZ9Yck-Cu6o6US2DAp8_rxXjwk_vj1QIhHqzOrvPe0g&oe=6B04AFE8",
+      "keywords": [
+        "LINK",
+        "PROMPT",
+        "AI"
+      ],
+      "match_type": "contains",
+      "reply_dm": "Hey {username}! Welcome to The Forge! This is Message 1.",
+      "public_reply": "Check your DMs to unlock!",
+      "is_active": 1,
+      "is_upcoming": 0,
+      "created_at": "2026-11-22 15:40:06",
+      "updated_at": "2026-11-22 15:40:06",
+      "reply_dm_2": "Message 2: Here is your AI workflow bonus: https://theforge.ai/bonus",
+      "enable_follow_gate": 1,
+      "follow_gate_message": "Hey {username}! Make sure to follow @theabeerkumar first to unlock this link:\n\n1. Follow: https://instagram.com/theabeerkumar\n2. Reply FOLLOWED once done to get your link!",
+      "unlocked_dm": "Awesome, thanks for following @theabeerkumar! Here is your unlocked link:\nhttps://github.com/theabeerkumar/ai-workflow"
+    },
+    {
+      "media_id": "17990454827867856",
+      "permalink": "https://www.instagram.com/reel/xyz/",
+      "caption": "PhotoCraft is a completely open-source, GPU-a...",
+      "thumbnail_url": "",
+      "keywords": [
+        "PHOTOCRAFT",
+        "REPO",
+        "CODE"
+      ],
+      "match_type": "contains",
+      "reply_dm": "Hey {username}! Thanks for checking out PhotoCraft.",
+      "public_reply": "Check your DMs! Sent both details.",
+      "is_active": 1,
+      "is_upcoming": 0,
+      "created_at": "2026-11-22 15:40:06",
+      "updated_at": "2026-11-22 15:40:06",
+      "reply_dm_2": "Here is the open-source GitHub repository and installer link: https://github.com/theabeerkumar/photocraft\n\nEnjoy building!",
+      "enable_follow_gate": 0,
+      "follow_gate_message": "",
+      "unlocked_dm": ""
+    },
+    {
+      "media_id": "18159554401483315",
+      "permalink": "https://www.instagram.com/reel/DbsJifchlUi/",
+      "caption": "Stop scrolling. Start creating...",
+      "thumbnail_url": "",
+      "keywords": [
+        "XENCLIPS",
+        "XEN",
+        "CLIPS",
+        "CLIP",
+        "ACCESS",
+        "LINK",
+        "EARLY",
+        "SEND",
+        "*"
+      ],
+      "match_type": "contains",
+      "reply_dm": "Hey {username}! Thanks for showing interest in XenClips!\n\nHere is the video where I explain everything about it:\nhttps://youtu.be/JFh1Onb6OmM\n\nAlso, I would really appreciate it if you could subscribe to my YouTube channel and follow along for more projects, experiments and things I am building.",
+      "public_reply": "Check your DMs! Just sent you the XenClips details.",
+      "is_active": 1,
+      "is_upcoming": 0,
+      "created_at": "2026-11-22 15:40:06",
+      "updated_at": "2026-11-22 15:40:06",
+      "reply_dm_2": "Also, I have started a community for like-minded creators, builders and people who love experimenting with technology and creating things.\n\nThe idea is to connect, share projects, exchange ideas and grow together. Would love to have you join us!\n\nJoin our broadcast channel here:\nhttps://www.instagram.com/channel/butuNaXRRCP7Y0SB/",
+      "enable_follow_gate": 0,
+      "follow_gate_message": "",
+      "unlocked_dm": ""
+    },
+    {
+      "media_id": "17907781038461021",
+      "permalink": "https://www.instagram.com/reel/Dbp5cpJhE08/",
+      "caption": "Built this to solve my own problem...",
+      "thumbnail_url": "",
+      "keywords": [
+        "XENCLIPS",
+        "XEN",
+        "CLIPS",
+        "CLIP",
+        "SOFTWARE",
+        "AI",
+        "TOOL",
+        "LINK",
+        "ACCESS",
+        "*"
+      ],
+      "match_type": "contains",
+      "reply_dm": "Hey {username}! Thanks for showing interest in XenClips!\n\nHere is the video where I explain everything about it:\nhttps://youtu.be/JFh1Onb6OmM\n\nAlso, I would really appreciate it if you could subscribe to my YouTube channel and follow along for more projects, experiments and things I am building.",
+      "public_reply": "Check your DMs! Just sent you the XenClips details.",
+      "is_active": 1,
+      "is_upcoming": 0,
+      "created_at": "2026-11-22 15:40:06",
+      "updated_at": "2026-11-22 15:40:06",
+      "reply_dm_2": "Also, I have started a community for like-minded creators, builders and people who love experimenting with technology and creating things.\n\nThe idea is to connect, share projects, exchange ideas and grow together. Would love to have you join us!\n\nJoin our broadcast channel here:\nhttps://www.instagram.com/channel/butuNaXRRCP7Y0SB/",
+      "enable_follow_gate": 0,
+      "follow_gate_message": "",
+      "unlocked_dm": ""
+    },
+    {
+      "media_id": "17927928345391328",
+      "permalink": "https://www.instagram.com/reel/Db2mJTdh7uY/",
+      "caption": "Stop scrolling. Start creating. Every minute you spend consuming content grows at someone else's audience. Every clip you publish grows yours. Meet XenClips — a 100% local AI clipping software that's free, private, and lightning fast. No cloud. No subscriptions. Just AI-powered clipping on your own PC. Comment 'XENCLIPS' if you want early access.",
+      "thumbnail_url": "",
+      "keywords": [
+        "XENCLIPS",
+        "XEN",
+        "CLIPS",
+        "CLIP",
+        "ACCESS",
+        "LINK",
+        "EARLY",
+        "SEND",
+        "*"
+      ],
+      "match_type": "contains",
+      "reply_dm": "Hey {username}! Thanks for showing interest in XenClips!\n\nHere is the video where I explain everything about it:\nhttps://youtu.be/JFh1Onb6OmM\n\nAlso, I would really appreciate it if you could subscribe to my YouTube channel and follow along for more projects, experiments and things I am building.",
+      "public_reply": "Check your DMs! Just sent you the XenClips details.",
+      "is_active": 1,
+      "is_upcoming": 0,
+      "created_at": "2026-11-22 15:40:06",
+      "updated_at": "2026-11-22 15:40:06",
+      "reply_dm_2": "Also, I have started a community for like-minded creators, builders and people who love experimenting with technology and creating things.\n\nThe idea is to connect, share projects, exchange ideas and grow together. Would love to have you join us!\n\nJoin our broadcast channel here:\nhttps://www.instagram.com/channel/butuNaXRRCP7Y0SB/",
+      "enable_follow_gate": 0,
+      "follow_gate_message": "",
+      "unlocked_dm": ""
+    },
+    {
       "media_id": "sample_upcoming_reel_001",
       "permalink": "https://www.instagram.com/reel/sample_upcoming_reel/",
       "caption": "🚀 Upcoming Project Launch Reel: Automate Instagram Comments & DMs with Mercury! Drop 'DEMO' in the comments to receive early access.",
       "thumbnail_url": "",
-      "keywords": ["DEMO", "ACCESS", "LINK", "START", "*"],
+      "keywords": [
+        "DEMO",
+        "ACCESS",
+        "LINK",
+        "START",
+        "*"
+      ],
       "match_type": "contains",
       "reply_dm": "Hey {username}! Thanks for showing interest in Mercury Automation!\n\nHere is your early access link:\nhttps://github.com/your-repo/demo\n\nLet us know what you think!",
-      "reply_dm_2": "Also make sure to join our builder community on Discord to exchange tips and growth strategies:\nhttps://discord.gg/your-community",
       "public_reply": "Check your DMs! Just sent you the early access link.",
+      "is_active": 1,
+      "is_upcoming": 1,
+      "created_at": "2026-11-29 23:07:34",
+      "updated_at": "2026-11-29 23:07:34",
+      "reply_dm_2": "Also make sure to join our builder community on Discord to exchange tips and growth strategies:\nhttps://discord.gg/your-community",
       "enable_follow_gate": 0,
       "follow_gate_message": "",
-      "unlocked_dm": "",
-      "is_active": 1,
-      "is_upcoming": 1
+      "unlocked_dm": ""
     }
   ],
-  "processed_comments": []
+  "processed_comments": [
+    {
+      "comment_id": "18121352369044537",
+      "media_id": "18159554401483315",
+      "username": "zero.01901"
+    },
+    {
+      "comment_id": "18135135373705642",
+      "media_id": "18159554401483315",
+      "username": "hari_lamsal551"
+    },
+    {
+      "comment_id": "17940853887122722",
+      "media_id": "18159554401483315",
+      "username": "krytodan"
+    },
+    {
+      "comment_id": "18130243901481900",
+      "media_id": "18159554401483315",
+      "username": "aman__sidheek"
+    },
+    {
+      "comment_id": "18253365337310520",
+      "media_id": "18159554401483315",
+      "username": "freakooo123"
+    },
+    {
+      "comment_id": "18126446026935649",
+      "media_id": "18159554401483315",
+      "username": "rishi1_7"
+    },
+    {
+      "comment_id": "18196055236398297",
+      "media_id": "18159554401483315",
+      "username": "raushan.n8"
+    },
+    {
+      "comment_id": "17990189579881399",
+      "media_id": "18159554401483315",
+      "username": "india.ranked"
+    },
+    {
+      "comment_id": "17967613458241095",
+      "media_id": "18159554401483315",
+      "username": "fredrickchowdhury"
+    },
+    {
+      "comment_id": "17987424947895414",
+      "media_id": "18159554401483315",
+      "username": "_christone._"
+    },
+    {
+      "comment_id": "18650813467027210",
+      "media_id": "18159554401483315",
+      "username": "kunal_.bharti"
+    },
+    {
+      "comment_id": "18119946017470265",
+      "media_id": "18159554401483315",
+      "username": "___gattouz"
+    },
+    {
+      "comment_id": "18071250296627100",
+      "media_id": "18159554401483315",
+      "username": "i_am_a_human72"
+    },
+    {
+      "comment_id": "18645742774027613",
+      "media_id": "18159554401483315",
+      "username": "wasid_2608"
+    },
+    {
+      "comment_id": "18048214904827135",
+      "media_id": "18159554401483315",
+      "username": "abhinavyadav0999"
+    },
+    {
+      "comment_id": "18116113766178739",
+      "media_id": "18159554401483315",
+      "username": "itx_ibi67"
+    },
+    {
+      "comment_id": "18009461105791914",
+      "media_id": "17907781038461021",
+      "username": "quixotic.lakshyyya"
+    },
+    {
+      "comment_id": "18400956442162524",
+      "media_id": "17907781038461021",
+      "username": "mr.chongbang_11"
+    },
+    {
+      "comment_id": "18243674722318368",
+      "media_id": "17907781038461021",
+      "username": "mahinxahmed"
+    },
+    {
+      "comment_id": "18135669617493940",
+      "media_id": "17907781038461021",
+      "username": "nikita_rajput._.19"
+    },
+    {
+      "comment_id": "18032904734862990",
+      "media_id": "17907781038461021",
+      "username": "mistertwists"
+    },
+    {
+      "comment_id": "18034991975884583",
+      "media_id": "17907781038461021",
+      "username": "sagar_das.2"
+    },
+    {
+      "comment_id": "17871493812659549",
+      "media_id": "17907781038461021",
+      "username": "ai_general25"
+    },
+    {
+      "comment_id": "18455662327135671",
+      "media_id": "17907781038461021",
+      "username": "_vikkiiii__"
+    },
+    {
+      "comment_id": "17878687281582648",
+      "media_id": "17907781038461021",
+      "username": "docbeansexplains"
+    },
+    {
+      "comment_id": "18112792442225681",
+      "media_id": "17907781038461021",
+      "username": "cqrxjaatop"
+    },
+    {
+      "comment_id": "18104524304455936",
+      "media_id": "17907781038461021",
+      "username": "5arleyclips07"
+    },
+    {
+      "comment_id": "18101053700108008",
+      "media_id": "17907781038461021",
+      "username": "dillusid.exe"
+    },
+    {
+      "comment_id": "18646676968048410",
+      "media_id": "18159554401483315",
+      "username": "samuelpee10"
+    },
+    {
+      "comment_id": "18062273774533412",
+      "media_id": "17924990508431688",
+      "username": "__.u.t.k.a.r.s.h._"
+    },
+    {
+      "comment_id": "17903283174668785",
+      "media_id": "18139725370720875",
+      "username": "theabeerkumar"
+    },
+    {
+      "comment_id": "18106471562621960",
+      "media_id": "18019288205732453",
+      "username": "kingarwal56"
+    },
+    {
+      "comment_id": "18010808453967503",
+      "media_id": "18019288205732453",
+      "username": "rohit_kumar_verma_ramgd"
+    },
+    {
+      "comment_id": "17904531630351015",
+      "media_id": "18019288205732453",
+      "username": "manishkumar620052"
+    },
+    {
+      "comment_id": "18128985307806840",
+      "media_id": "18019288205732453",
+      "username": "brown_munda75058"
+    },
+    {
+      "comment_id": "18116625350469229",
+      "media_id": "18019288205732453",
+      "username": "sumit_insta08"
+    },
+    {
+      "comment_id": "18135393559836483",
+      "media_id": "18015515030940389",
+      "username": "kongprevio"
+    },
+    {
+      "comment_id": "18110532472899639",
+      "media_id": "18015515030940389",
+      "username": "akshualist"
+    },
+    {
+      "comment_id": "17947614834352668",
+      "media_id": "18015515030940389",
+      "username": "slaysidd"
+    },
+    {
+      "comment_id": "18123049205490362",
+      "media_id": "18015515030940389",
+      "username": "nahida_saiyed"
+    },
+    {
+      "comment_id": "17953044735293865",
+      "media_id": "18015515030940389",
+      "username": "rudrar_ya"
+    },
+    {
+      "comment_id": "18097948394417730",
+      "media_id": "18015515030940389",
+      "username": "matt.zolly"
+    },
+    {
+      "comment_id": "18428937841177725",
+      "media_id": "18127758238885601",
+      "username": "sumit_insta08"
+    },
+    {
+      "comment_id": "18130017568761469",
+      "media_id": "18127758238885601",
+      "username": "sumit_insta08"
+    },
+    {
+      "comment_id": "18208835224323386",
+      "media_id": "18113382029466360",
+      "username": "fruitful_potato99"
+    },
+    {
+      "comment_id": "17960530956199356",
+      "media_id": "18113382029466360",
+      "username": "gloria_lokhande"
+    },
+    {
+      "comment_id": "18114265562281831",
+      "media_id": "18113382029466360",
+      "username": "gloria_lokhande"
+    },
+    {
+      "comment_id": "18118520063240076",
+      "media_id": "18159554401483315",
+      "username": "courses_internships5"
+    },
+    {
+      "comment_id": "17974087803179585",
+      "media_id": "17907781038461021",
+      "username": "sunfist___"
+    },
+    {
+      "comment_id": "18020769374745427",
+      "media_id": "17907781038461021",
+      "username": "ahtltd"
+    },
+    {
+      "comment_id": "18163072408508373",
+      "media_id": "17907781038461021",
+      "username": "kavita_devi3545"
+    },
+    {
+      "comment_id": "18452758372130718",
+      "media_id": "17907781038461021",
+      "username": "atharvas._dz"
+    },
+    {
+      "comment_id": "18039102629902929",
+      "media_id": "17907781038461021",
+      "username": "7xen_on"
+    },
+    {
+      "comment_id": "18125488963886261",
+      "media_id": "17927928345391328",
+      "username": "ashwani_90800"
+    },
+    {
+      "comment_id": "18188798251399767",
+      "media_id": "17927928345391328",
+      "username": "dreamstobereality555"
+    },
+    {
+      "comment_id": "18351458773217355",
+      "media_id": "17927928345391328",
+      "username": "dreamstobereality555"
+    },
+    {
+      "comment_id": "18114828818052928",
+      "media_id": "17927928345391328",
+      "username": "harshh_thakurr1"
+    },
+    {
+      "comment_id": "18123477560493539",
+      "media_id": "17927928345391328",
+      "username": "useless__app"
+    },
+    {
+      "comment_id": "18119827844105501",
+      "media_id": "18159554401483315",
+      "username": "raushan.n8"
+    },
+    {
+      "comment_id": "18145215598613743",
+      "media_id": "17907781038461021",
+      "username": "himanshubakal"
+    },
+    {
+      "comment_id": "17872914594660440",
+      "media_id": "18159554401483315",
+      "username": "ozennn.n"
+    },
+    {
+      "comment_id": "18111332551946574",
+      "media_id": "18159554401483315",
+      "username": "zandrix_26"
+    },
+    {
+      "comment_id": "18035560142850897",
+      "media_id": "17907781038461021",
+      "username": "just_spidergirl"
+    },
+    {
+      "comment_id": "18085480580359827",
+      "media_id": "17907781038461021",
+      "username": "2xdexx.x"
+    },
+    {
+      "comment_id": "18401588686161722",
+      "media_id": "17907781038461021",
+      "username": "malluu.777"
+    },
+    {
+      "comment_id": "17920577778470912",
+      "media_id": "18159554401483315",
+      "username": "prmrfelix_"
+    },
+    {
+      "comment_id": "18105547697367760",
+      "media_id": "17907781038461021",
+      "username": "alive4loveu"
+    }
+  ]
 }
