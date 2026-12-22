@@ -27,24 +27,33 @@ else:
 _INITIALIZED = False
 
 
+_DB_LOCK = __import__("threading").Lock()
+
+
 def get_db():
     global _INITIALIZED
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA busy_timeout = 15000")
+    except Exception:
+        pass
     if not _INITIALIZED:
-        _INITIALIZED = True
-        try:
-            cur = conn.execute("SELECT count(*) as count FROM video_automations")
-            count = cur.fetchone()["count"]
-            if count == 0:
-                init_db()
-        except sqlite3.OperationalError:
-            init_db()
+        with _DB_LOCK:
+            if not _INITIALIZED:
+                _INITIALIZED = True
+                try:
+                    cur = conn.execute("SELECT count(*) as count FROM video_automations")
+                    count = cur.fetchone()["count"]
+                    if count == 0:
+                        init_db()
+                except sqlite3.OperationalError:
+                    init_db()
     return conn
 
 
 def init_db():
-    with sqlite3.connect(DB_PATH) as conn:
+    with sqlite3.connect(DB_PATH, timeout=15) as conn:
         conn.row_factory = sqlite3.Row
         conn.execute("""
             CREATE TABLE IF NOT EXISTS processed_comments (
@@ -103,6 +112,14 @@ def init_db():
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS ignored_comments (
+                comment_id TEXT PRIMARY KEY,
+                media_id TEXT,
+                reason TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
         
         # Safe migrations for existing databases
         columns = [c[1] for c in conn.execute("PRAGMA table_info(video_automations)").fetchall()]
@@ -123,13 +140,15 @@ def init_db():
                 with open(seed_file, "r", encoding="utf-8") as sf:
                     seed_payload = json.load(sf)
                 
-                # Seed video automations
+                # Seed video automations.
+                # INSERT OR IGNORE: seed must NEVER overwrite rules edited in the
+                # dashboard on restart / cold start. Missing reels are still added.
                 for a in seed_payload.get("video_automations", []):
                     mid = str(a.get("media_id"))
                     kws = a.get("keywords", [])
                     kw_str = json.dumps(kws) if isinstance(kws, list) else str(kws)
                     conn.execute("""
-                        INSERT OR REPLACE INTO video_automations 
+                        INSERT OR IGNORE INTO video_automations
                         (media_id, permalink, caption, thumbnail_url, keywords, match_type, reply_dm, reply_dm_2, public_reply, enable_follow_gate, follow_gate_message, unlocked_dm, is_active, is_upcoming)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, (
@@ -169,18 +188,28 @@ def init_db():
             except Exception as e:
                 print(f"[DB SEED ERROR] {e}")
 
+        # Also repair old rows: ensure ignored table exists for older databases
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS ignored_comments (
+                comment_id TEXT PRIMARY KEY,
+                media_id TEXT,
+                reason TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
         # 2. Clean fallback for default sample preset automations
         if not loaded_seed:
             sample_defaults = [
                 (
                     "sample_upcoming_reel_001",
                     "https://www.instagram.com/reel/sample_upcoming_reel/",
-                    "🚀 Upcoming Project Launch Reel: Automate Instagram Comments & DMs with Mercury! Drop 'DEMO' in the comments to receive early access.",
+                    "Upcoming Project Launch Reel: Automate Instagram Comments & DMs with Mercury! Drop 'DEMO' in the comments to receive early access.",
                     "",
                     json.dumps(["DEMO", "ACCESS", "LINK", "START", "*"]),
                     "contains",
-                    "Hey {username}! Thanks for showing interest in Mercury Automation!\n\nHere is your early access link:\nhttps://github.com/your-repo/demo\n\nLet us know what you think!",
-                    "Also make sure to join our builder community on Discord to exchange tips and growth strategies:\nhttps://discord.gg/your-community",
+                    "Hey {username}! Thanks for showing interest in Mercury Automation!\n\nWe will share your early access details with you soon. Let us know what you think!",
+                    "You can customize this second message in the Mercury Dashboard for your video automation.",
                     "Check your DMs! Just sent you the early access link.",
                     0,
                     "",
@@ -200,9 +229,39 @@ def init_db():
 
 
 def is_comment_processed(comment_id: str) -> bool:
+    if not comment_id:
+        return True
     with get_db() as conn:
         cur = conn.execute("SELECT 1 FROM processed_comments WHERE comment_id = ?", (comment_id,))
+        if cur.fetchone() is not None:
+            return True
+        cur = conn.execute("SELECT 1 FROM ignored_comments WHERE comment_id = ?", (comment_id,))
         return cur.fetchone() is not None
+
+
+def try_reserve_comment(comment_id: str, media_id: str, username: str, comment_text: str) -> bool:
+    """Atomically claims a comment before any DM is sent.
+
+    Prevents duplicate DMs when webhook retries / parallel serverless
+    containers / poller scan the same comment at the same time.
+    """
+    with get_db() as conn:
+        cur = conn.execute("""
+            INSERT OR IGNORE INTO processed_comments
+            (comment_id, media_id, username, comment_text, reply_sent, processed_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (comment_id, media_id, username, comment_text, "", datetime.utcnow()))
+        conn.commit()
+        return cur.rowcount > 0
+
+
+def update_comment_result(comment_id: str, reply_sent: str):
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE processed_comments SET reply_sent = ?, processed_at = ? WHERE comment_id = ?",
+            (reply_sent, datetime.utcnow(), comment_id)
+        )
+        conn.commit()
 
 
 def mark_comment_processed(comment_id: str, media_id: str, username: str, comment_text: str, reply_sent: str):
@@ -213,6 +272,57 @@ def mark_comment_processed(comment_id: str, media_id: str, username: str, commen
             VALUES (?, ?, ?, ?, ?, ?)
         """, (comment_id, media_id, username, comment_text, reply_sent, datetime.utcnow()))
         conn.commit()
+
+
+def mark_comment_ignored(comment_id: str, media_id: str, reason: str):
+    if not comment_id:
+        return
+    with get_db() as conn:
+        conn.execute("""
+            INSERT OR IGNORE INTO ignored_comments (comment_id, media_id, reason, created_at)
+            VALUES (?, ?, ?, ?)
+        """, (comment_id, media_id, reason, datetime.utcnow()))
+        conn.commit()
+
+
+def was_user_contacted_recently(username: str, hours: float = 12.0) -> bool:
+    """Anti-spam: has this user already received a DM in the cooldown window?"""
+    if not username:
+        return False
+    try:
+        hours = float(hours)
+    except Exception:
+        hours = 12.0
+    cutoff = datetime.utcnow().timestamp() - (hours * 3600)
+    cutoff_dt = datetime.utcfromtimestamp(cutoff).strftime("%Y-%m-%d %H:%M:%S")
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT 1 FROM processed_comments
+            WHERE LOWER(username) = LOWER(?)
+              AND processed_at >= ?
+              AND reply_sent IS NOT NULL
+              AND reply_sent != ''
+              AND reply_sent NOT LIKE '[FAILED%'
+        """, (username.strip(), cutoff_dt)).fetchone()
+        return row is not None
+
+
+def count_recent_messages(hours: float = 1.0) -> int:
+    """Anti-spam: number of messages dispatched in the last N hours."""
+    try:
+        hours = float(hours)
+    except Exception:
+        hours = 1.0
+    cutoff_dt = datetime.utcfromtimestamp(datetime.utcnow().timestamp() - hours * 3600).strftime("%Y-%m-%d %H:%M:%S")
+    with get_db() as conn:
+        row = conn.execute("""
+            SELECT count(*) as count FROM processed_comments
+            WHERE processed_at >= ?
+              AND reply_sent IS NOT NULL
+              AND reply_sent != ''
+              AND reply_sent NOT LIKE '[FAILED%'
+        """, (cutoff_dt,)).fetchone()
+        return row["count"] if row else 0
 
 
 def delete_processed_comment(comment_id: str) -> bool:
@@ -258,13 +368,24 @@ def get_analytics_summary() -> dict:
             (today_str,)
         ).fetchone()["count"]
 
-        # Recent 7 days breakdown
+        # Most recent 14 days breakdown (latest days first, then reversed for chart)
         history_rows = conn.execute("""
             SELECT DATE(processed_at) as day, count(*) as count 
             FROM processed_comments 
             GROUP BY DATE(processed_at) 
-            ORDER BY day ASC LIMIT 14
+            ORDER BY day DESC LIMIT 14
         """).fetchall()
+        history_rows = list(reversed(history_rows))
+
+        # Real success/failure stats based on stored delivery markers
+        failed_count = conn.execute(
+            "SELECT count(*) as count FROM processed_comments WHERE reply_sent LIKE '[FAILED%'"
+        ).fetchone()["count"]
+        delivered_count = conn.execute(
+            "SELECT count(*) as count FROM processed_comments WHERE reply_sent IS NOT NULL AND reply_sent != '' AND reply_sent NOT LIKE '[FAILED%'"
+        ).fetchone()["count"]
+        attempted_count = delivered_count + failed_count
+        success_rate = round((delivered_count / attempted_count) * 100, 1) if attempted_count > 0 else 100.0
 
         # Top reels/videos by engagement
         top_media_rows = conn.execute("""
@@ -299,8 +420,9 @@ def get_analytics_summary() -> dict:
             "today_count": today_count,
             "active_video_automations": active_video_automations,
             "hours_saved": hours_saved,
-            "delivery_success_rate": 99.8 if total > 0 else 100.0,
-            "avg_latency_ms": 1180,
+            "delivery_success_rate": success_rate,
+            "delivered_count": delivered_count,
+            "failed_count": failed_count,
             "history": [dict(r) for r in history_rows],
             "top_media": [dict(r) for r in top_media_rows],
             "top_keywords": [{"keyword": k, "count": v} for k, v in sorted_kws]

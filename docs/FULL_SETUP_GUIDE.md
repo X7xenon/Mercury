@@ -174,7 +174,8 @@ PAGE_ACCESS_TOKEN=your_permanent_access_token_here
 PAGE_ID=your_page_id_here
 IG_BUSINESS_ACCOUNT_ID=your_instagram_account_id_here
 APP_ID=your_app_id_here
-WEBHOOK_VERIFY_TOKEN=Mercury_Secret_Verify_Token_2026
+WEBHOOK_VERIFY_TOKEN=replace_with_a_long_random_token
+META_APP_SECRET=your_meta_app_secret_here
 DASHBOARD_USERNAME=admin
 DASHBOARD_PASSWORD=YourSecurePassword123!
 ```
@@ -230,7 +231,7 @@ Note your public HTTPS URL (e.g. `https://mercury.yourdomain.com`).
 1. In Meta App Dashboard, go to **Webhooks** > Select **Instagram** from the dropdown.
 2. Click **Subscribe to this object**.
 3. **Callback URL:** `https://your-domain.com/webhook`
-4. **Verify Token:** `Mercury_Secret_Verify_Token_2026` (or the custom verify token set in Settings).
+4. **Verify Token:** your configured `WEBHOOK_VERIFY_TOKEN` value (or the custom verify token set in Settings). Also configure `META_APP_SECRET` so webhook HMAC signatures are verified.
 5. Click **Verify and Save**.
 6. In the Webhooks table, subscribe to:
    * **`comments`** (captures all incoming comments on Reels & Posts)
@@ -298,7 +299,10 @@ In **Project Settings** > **Environment Variables**, add:
 * `WEBHOOK_VERIFY_TOKEN`
 * `DASHBOARD_USERNAME`
 * `DASHBOARD_PASSWORD`
-* `AUTH_SECRET`
+* `META_APP_SECRET` (required for webhook signature verification)
+* `AUTH_SECRET` (recommended on Vercel so sessions survive cold starts; leave empty locally to auto-generate)
+* `REPLIER_ENABLED` (default `false` / paused; set `true` to opt in to live sending)
+* `CRON_SECRET` (protects `/api/cron/poll`)
 
 ### 10.3 24/7 Serverless Cron Polling
 Mercury includes `.github/workflows/mercury-cron.yml` which pings your Vercel `/api/cron/poll` endpoint every 5 minutes from GitHub Actions, guaranteeing 24/7 background comment coverage with zero idle server costs!

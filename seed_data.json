@@ -170,7 +170,7 @@
     {
       "media_id": "sample_upcoming_reel_001",
       "permalink": "https://www.instagram.com/reel/sample_upcoming_reel/",
-      "caption": "🚀 Upcoming Project Launch Reel: Automate Instagram Comments & DMs with Mercury! Drop 'DEMO' in the comments to receive early access.",
+      "caption": " Upcoming Project Launch Reel: Automate Instagram Comments & DMs with Mercury! Drop 'DEMO' in the comments to receive early access.",
       "thumbnail_url": "",
       "keywords": [
         "DEMO",
@@ -180,13 +180,13 @@
         "*"
       ],
       "match_type": "contains",
-      "reply_dm": "Hey {username}! Thanks for showing interest in Mercury Automation!\n\nHere is your early access link:\nhttps://github.com/your-repo/demo\n\nLet us know what you think!",
+      "reply_dm": "Hey {username}! Thanks for showing interest in Mercury Automation!\n\nWe will share your early access details with you soon. Let us know what you think!",
       "public_reply": "Check your DMs! Just sent you the early access link.",
       "is_active": 1,
       "is_upcoming": 1,
       "created_at": "2026-11-29 23:07:34",
       "updated_at": "2026-11-29 23:07:34",
-      "reply_dm_2": "Also make sure to join our builder community on Discord to exchange tips and growth strategies:\nhttps://discord.gg/your-community",
+      "reply_dm_2": "You can customize this second message in the Mercury Dashboard for your video automation.",
       "enable_follow_gate": 0,
       "follow_gate_message": "",
       "unlocked_dm": ""

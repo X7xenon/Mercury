@@ -790,9 +790,18 @@
                 <label for="settingWebhookVerifyToken" class="block text-xs font-mono text-coolgray-300 font-medium mb-1.5">
                   Webhook Verify Token
                 </label>
-                <input type="text" id="settingWebhookVerifyToken" placeholder="Mercury_Secret_Verify_Token_2026" class="w-full px-4 py-2.5 rounded-xl bg-charcoal-950 hairline-border text-xs text-ivory-100 placeholder-coolgray-600 font-mono focus:outline-none focus:border-[#8B6CFF]">
+                <input type="text" id="settingWebhookVerifyToken" placeholder="Enter a long random token" class="w-full px-4 py-2.5 rounded-xl bg-charcoal-950 hairline-border text-xs text-ivory-100 placeholder-coolgray-600 font-mono focus:outline-none focus:border-[#8B6CFF]">
                 <p class="text-[11px] text-coolgray-500 mt-1">Secret string entered in Meta Webhooks Dashboard for handshake verification.</p>
               </div>
+            </div>
+
+            <!-- META APP SECRET (Webhook HMAC Signature Verification) -->
+            <div>
+              <label for="settingMetaAppSecret" class="block text-xs font-mono text-coolgray-300 font-medium mb-1.5">
+                Meta App Secret <span class="text-[#FF4D6D]">*</span>
+              </label>
+              <input type="password" id="settingMetaAppSecret" placeholder="Required to verify X-Hub-Signature-256 on /webhook" class="w-full px-4 py-2.5 rounded-xl bg-charcoal-950 hairline-border text-xs text-ivory-100 placeholder-coolgray-600 font-mono focus:outline-none focus:border-[#8B6CFF]">
+              <p class="text-[11px] text-coolgray-500 mt-1">Find it in Meta App Dashboard &gt; App Settings &gt; Basic &gt; App Secret. Webhook requests are rejected without a valid signature.</p>
             </div>
           </div>
         </div>
@@ -897,7 +906,7 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs font-mono">
             <div class="p-3.5 rounded-xl bg-charcoal-950 hairline-border space-y-1">
               <div class="text-[#FF4D6D] font-bold text-[11px] flex items-center space-x-1.5">
-                <span>⚠️</span><span>Disabled Messages in Facebook Page</span>
+                <span>[!]</span><span>Disabled Messages in Facebook Page</span>
               </div>
               <p class="text-coolgray-400 text-[11px] leading-relaxed">
                 In FB Page > Linked Accounts > Instagram, ensure <b>"Allow access to Instagram messages in Inbox"</b> is turned <b>ON</b>.
@@ -905,7 +914,7 @@
             </div>
             <div class="p-3.5 rounded-xl bg-charcoal-950 hairline-border space-y-1">
               <div class="text-[#FF4D6D] font-bold text-[11px] flex items-center space-x-1.5">
-                <span>⚠️</span><span>Using Expiring User Tokens</span>
+                <span>[!]</span><span>Using Expiring User Tokens</span>
               </div>
               <p class="text-coolgray-400 text-[11px] leading-relaxed">
                 Graph Explorer tokens expire in 1-60 days. Always create a <b>System User</b> in Meta Business Suite set to <b>Never Expire</b>.
@@ -913,7 +922,7 @@
             </div>
             <div class="p-3.5 rounded-xl bg-charcoal-950 hairline-border space-y-1">
               <div class="text-[#FF4D6D] font-bold text-[11px] flex items-center space-x-1.5">
-                <span>⚠️</span><span>Testing in Development Mode</span>
+                <span>[!]</span><span>Testing in Development Mode</span>
               </div>
               <p class="text-coolgray-400 text-[11px] leading-relaxed">
                 In Dev mode, DMs only work for registered <b>App Testers</b>. Switch your Meta App to <b>Live Mode</b> for public accounts.
@@ -921,7 +930,7 @@
             </div>
             <div class="p-3.5 rounded-xl bg-charcoal-950 hairline-border space-y-1">
               <div class="text-[#FF4D6D] font-bold text-[11px] flex items-center space-x-1.5">
-                <span>⚠️</span><span>Swapping Page ID & Instagram ID</span>
+                <span>[!]</span><span>Swapping Page ID & Instagram ID</span>
               </div>
               <p class="text-coolgray-400 text-[11px] leading-relaxed">
                 `PAGE_ID` is strictly for your Facebook Page; `IG_BUSINESS_ACCOUNT_ID` is for Instagram. Use <b>Test Connection</b> to check.
@@ -1112,6 +1121,14 @@
       setInterval(fetchReplierStatus, 15000);
     });
 
+    function checkAuth(res) {
+      if (res && res.status === 401) {
+        window.location.href = '/';
+        return false;
+      }
+      return true;
+    }
+
     // Autonomous Replier Status & Toggle
     async function logout() {
       try {
@@ -1152,9 +1169,11 @@
     async function toggleReplier() {
       try {
         const res = await fetch(`${API_BASE}/api/replier/toggle`, { method: 'POST' });
+        if (!checkAuth(res)) return;
         const data = await res.json();
         showToast(data.message);
         fetchReplierStatus();
+        loadStats();
       } catch (e) {
         showToast("Error updating replier status.");
       }
@@ -1288,7 +1307,7 @@
               <div class="flex items-center space-x-3.5">
                 <span class="font-display text-sm font-bold text-[#8B6CFF]">#${idx + 1}</span>
                 <div>
-                  <div class="text-xs font-mono text-[#C9D6E8] font-medium">Reel ID: ${item.media_id}</div>
+                  <div class="text-xs font-mono text-[#C9D6E8] font-medium">Reel ID: ${escapeHtml(item.media_id)}</div>
                   <div class="text-[10px] text-coolgray-400 font-mono">Automated private replies & public comments</div>
                 </div>
               </div>
@@ -1310,8 +1329,8 @@
           return `
             <div class="space-y-1">
               <div class="flex justify-between text-xs font-mono">
-                <span class="text-[#C9D6E8] font-medium">${kw.keyword}</span>
-                <span class="text-[#8B6CFF] font-semibold">${kw.count} triggers</span>
+                <span class="text-[#C9D6E8] font-medium">${escapeHtml(kw.keyword)}</span>
+                <span class="text-[#8B6CFF] font-semibold">${escapeHtml(kw.count)} triggers</span>
               </div>
               <div class="w-full h-1.5 rounded-full bg-charcoal-950 overflow-hidden hairline-border">
                 <div class="h-full bg-gradient-to-r from-[#4A3B8C] to-[#8B6CFF] rounded-full" style="width: ${Math.min(100, (kw.count / Math.max(1, data.total_dms)) * 100)}%"></div>
@@ -1333,7 +1352,7 @@
             <div class="flex-1 flex flex-col items-center group relative min-w-[42px]">
               <div class="text-[10px] font-mono text-[#C9D6E8] mb-1 opacity-90">${h.count}</div>
               <div class="w-full bg-[#8B6CFF]/40 hover:bg-[#8B6CFF] rounded-t transition-colors shadow-[0_0_8px_rgba(139,108,255,0.2)]" style="height: ${heightPercent}%;"></div>
-              <div class="text-[10px] font-mono text-coolgray-400 mt-2 truncate max-w-full">${h.day.slice(5)}</div>
+              <div class="text-[10px] font-mono text-coolgray-400 mt-2 truncate max-w-full">${escapeHtml((h.day || '').slice(5))}</div>
             </div>
           `;
         }).join('');
@@ -1357,6 +1376,8 @@
 
       try {
         const res = await fetch(`${API_BASE}/api/videos`);
+        if (!checkAuth(res)) return;
+        if (!res.ok) throw new Error('Failed to load videos');
         const data = await res.json();
         allVideos = data.videos || [];
 
@@ -1401,7 +1422,7 @@
               <!-- Video Media Top -->
               <div class="relative aspect-video bg-charcoal-950 overflow-hidden flex items-center justify-center">
                 ${thumbUrl 
-                  ? `<img src="${thumbUrl}" alt="Reel thumbnail" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" onerror="this.onerror=null; this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');">
+                  ? `<img src="${escapeHtml(thumbUrl)}" alt="Reel thumbnail" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" onerror="this.onerror=null; this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');">
                      <div class="hidden w-full h-full flex items-center justify-center bg-charcoal-950">
                        <span class="font-display text-coolgray-600 text-xs font-bold tracking-widest">MERCURY REEL</span>
                      </div>`
@@ -1433,13 +1454,13 @@
               <!-- Content Info -->
               <div class="p-4 space-y-3">
                 <div class="text-xs text-ivory-100 font-medium line-clamp-2 leading-relaxed">
-                  ${v.caption || '<span class="text-coolgray-500 italic">No caption provided</span>'}
+                  ${v.caption ? escapeHtml(v.caption) : '<span class="text-coolgray-500 italic">No caption provided</span>'}
                 </div>
 
                 <!-- Meta Row -->
                 <div class="flex items-center justify-between text-[11px] font-mono text-coolgray-400 pt-1 border-t hairline-border">
-                  <span class="text-[#C9D6E8] font-mono">${commentsLabel}</span>
-                  <a href="${v.permalink}" target="_blank" class="hover:text-[#8B6CFF] text-coolgray-400 flex items-center space-x-1 transition-colors">
+                  <span class="text-[#C9D6E8] font-mono">${escapeHtml(commentsLabel)}</span>
+                  <a href="${escapeHtml(v.permalink || '#')}" target="_blank" rel="noopener noreferrer" class="hover:text-[#8B6CFF] text-coolgray-400 flex items-center space-x-1 transition-colors">
                     <span>Instagram</span>
                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
                   </a>
@@ -1451,15 +1472,15 @@
                     <div class="flex items-center space-x-1.5">
                       <span class="text-[#8B6CFF] font-mono text-[9px] uppercase tracking-wider font-semibold">KEYWORDS:</span>
                       <div class="flex flex-wrap gap-1">
-                        ${keywords.map(k => `<span class="px-2 py-0.5 rounded bg-[#8B6CFF]/15 text-[#C9D6E8] border border-[#8B6CFF]/30 font-mono text-[10px] font-bold">${k}</span>`).join('')}
+                        ${keywords.map(k => `<span class="px-2 py-0.5 rounded bg-[#8B6CFF]/15 text-[#C9D6E8] border border-[#8B6CFF]/30 font-mono text-[10px] font-bold">${escapeHtml(k)}</span>`).join('')}
                       </div>
                     </div>
                     <div class="text-[10px] text-coolgray-400 truncate">
-                      <span class="text-coolgray-500">DM 1:</span> "${auto.reply_dm || ''}"
+                      <span class="text-coolgray-500">DM 1:</span> "${escapeHtml(auto.reply_dm || '')}"
                     </div>
                     ${auto.reply_dm_2 ? `
                       <div class="text-[10px] text-[#C9D6E8] truncate">
-                        <span class="text-[#8B6CFF]">DM 2:</span> "${auto.reply_dm_2}"
+                        <span class="text-[#8B6CFF]">DM 2:</span> "${escapeHtml(auto.reply_dm_2)}"
                       </div>
                     ` : ''}
                     ${auto.enable_follow_gate ? `
@@ -1479,7 +1500,7 @@
 
             <!-- Card Action Footer -->
             <div class="p-4 pt-0">
-              <button onclick="openConfigureModal('${v.id}')" class="w-full py-2.5 rounded-lg text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center space-x-2 ${
+              <button data-media-id="${escapeHtml(v.id)}" onclick="openConfigureModal(this.dataset.mediaId)" class="w-full py-2.5 rounded-lg text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center space-x-2 ${
                 hasAuto 
                   ? 'bg-charcoal-800 hover:bg-charcoal-750 text-[#C9D6E8] hairline-border hover:border-[#8B6CFF]/50' 
                   : 'bg-coolgray-800 hover:bg-coolgray-700 text-ivory-100 hairline-border-iris hover:border-[#8B6CFF]'
@@ -1519,7 +1540,7 @@
       
       const thumbWrap = document.getElementById('modalThumbnailWrap');
       if (thumbUrl) {
-        thumbWrap.innerHTML = `<img src="${thumbUrl}" class="w-full h-full object-cover">`;
+        thumbWrap.innerHTML = `<img src="${escapeHtml(thumbUrl)}" class="w-full h-full object-cover">`;
       } else {
         thumbWrap.innerHTML = `<span class="text-coolgray-400 font-mono text-xs">Reel</span>`;
       }
@@ -1604,7 +1625,8 @@
       const unlockedDm = document.getElementById('formUnlockedDm').value;
       const publicReply = document.getElementById('formPublicReply').value;
       const permalink = document.getElementById('formPermalink').value;
-      const caption = document.getElementById('modalCaption').textContent;
+      const existing = allVideos.find(x => x.id === mediaId);
+      const caption = existing ? (existing.caption || '') : 'Upcoming Video (Will trigger on your next reel upload)';
       const thumbnailUrl = document.getElementById('formThumbnailUrl').value;
       const isUpcoming = parseInt(document.getElementById('formIsUpcoming').value);
 
@@ -1631,6 +1653,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
+        if (!checkAuth(res)) return;
 
         if (res.ok) {
           showToast('Video automation saved successfully.');
@@ -1650,7 +1673,8 @@
       if (!confirm(`Disable automation for this video?`)) return;
 
       try {
-        const res = await fetch(`${API_BASE}/api/videos/automation/${mediaId}`, { method: 'DELETE' });
+        const res = await fetch(`${API_BASE}/api/videos/automation/${encodeURIComponent(mediaId)}`, { method: 'DELETE' });
+        if (!checkAuth(res)) return;
         if (res.ok) {
           showToast('Automation disabled.');
           closeAutomationModal();
@@ -1671,7 +1695,7 @@
       videos.forEach(v => {
         const captionSnip = (v.caption || '').slice(0, 45).replace(/\n/g, ' ');
         const isUpcoming = v.is_upcoming ? '[UPCOMING] ' : '';
-        sel.innerHTML += `<option value="${v.id}">${isUpcoming}${v.id} - ${captionSnip}...</option>`;
+        sel.innerHTML += `<option value="${escapeHtml(v.id)}">${escapeHtml(isUpcoming + v.id + ' - ' + captionSnip)}...</option>`;
       });
     }
 
@@ -1703,6 +1727,7 @@
             username: username
           })
         });
+        if (!checkAuth(res)) return;
 
         const data = await res.json();
         if (data.matched) {
@@ -1714,18 +1739,18 @@
             dmPreview.innerHTML = `
               <div class="space-y-2">
                 <div class="text-[10px] font-mono text-[#C6FF3D] font-bold tracking-wider">[STEP 1: SENT TO USER]</div>
-                <div class="p-2.5 rounded bg-charcoal-950 hairline-border text-ivory-100 whitespace-pre-line leading-relaxed">${data.rendered_dm}</div>
+                <div class="p-2.5 rounded bg-charcoal-950 hairline-border text-ivory-100 whitespace-pre-line leading-relaxed">${escapeHtml(data.rendered_dm)}</div>
                 <div class="text-[10px] font-mono text-[#8B6CFF] font-bold tracking-wider pt-1">[STEP 2: SENT WHEN USER REPLIES 'FOLLOWED']</div>
-                <div class="p-2.5 rounded bg-charcoal-950 border border-[#8B6CFF]/30 text-[#C9D6E8] whitespace-pre-line leading-relaxed">${data.unlocked_preview}</div>
+                <div class="p-2.5 rounded bg-charcoal-950 border border-[#8B6CFF]/30 text-[#C9D6E8] whitespace-pre-line leading-relaxed">${escapeHtml(data.unlocked_preview)}</div>
               </div>
             `;
           } else if (data.has_two_messages && data.rendered_dm_2) {
             dmPreview.innerHTML = `
               <div class="space-y-2">
                 <div class="text-[10px] font-mono text-coolgray-400 font-bold tracking-wider">[MESSAGE 1]</div>
-                <div class="p-2.5 rounded bg-charcoal-950 hairline-border text-ivory-100 whitespace-pre-line leading-relaxed">${data.rendered_dm}</div>
+                <div class="p-2.5 rounded bg-charcoal-950 hairline-border text-ivory-100 whitespace-pre-line leading-relaxed">${escapeHtml(data.rendered_dm)}</div>
                 <div class="text-[10px] font-mono text-[#8B6CFF] font-bold tracking-wider pt-1">[MESSAGE 2 (RESOURCE LINK)]</div>
-                <div class="p-2.5 rounded bg-charcoal-950 border border-[#8B6CFF]/30 text-[#C9D6E8] whitespace-pre-line leading-relaxed">${data.rendered_dm_2}</div>
+                <div class="p-2.5 rounded bg-charcoal-950 border border-[#8B6CFF]/30 text-[#C9D6E8] whitespace-pre-line leading-relaxed">${escapeHtml(data.rendered_dm_2)}</div>
               </div>
             `;
           } else {
@@ -1752,6 +1777,8 @@
     async function loadTriggers() {
       try {
         const res = await fetch(`${API_BASE}/api/triggers`);
+        if (!checkAuth(res)) return;
+        if (!res.ok) return;
         globalTriggers = await res.json();
         renderGlobalTriggers();
         document.getElementById('statGlobalRules').textContent = `${(globalTriggers.rules || []).length} active`;
@@ -1776,9 +1803,9 @@
               <div class="flex items-center space-x-2">
                 <span class="text-xs font-mono text-[#8B6CFF] font-bold">#${idx + 1}</span>
                 <div class="flex flex-wrap gap-1.5">
-                  ${(r.keywords || []).map(k => `<span class="px-2 py-0.5 rounded bg-coolgray-800 text-[#C9D6E8] border border-coolgray-700 font-mono text-xs font-semibold">${k}</span>`).join('')}
+                  ${(r.keywords || []).map(k => `<span class="px-2 py-0.5 rounded bg-coolgray-800 text-[#C9D6E8] border border-coolgray-700 font-mono text-xs font-semibold">${escapeHtml(k)}</span>`).join('')}
                 </div>
-                <span class="text-[10px] font-mono text-coolgray-400 uppercase">(${r.match_type || 'contains'})</span>
+                <span class="text-[10px] font-mono text-coolgray-400 uppercase">(${escapeHtml(r.match_type || 'contains')})</span>
               </div>
               <button onclick="deleteGlobalRule(${idx})" class="text-xs text-[#FF4D6D] hover:text-[#FF4D6D]/80 font-mono">Delete</button>
             </div>
@@ -1786,11 +1813,11 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono pt-2 border-t hairline-border">
               <div class="p-3 rounded-lg bg-charcoal-950 hairline-border">
                 <span class="text-[9px] text-[#8B6CFF] uppercase tracking-wider block mb-1 font-semibold">Public Followup:</span>
-                <span class="text-[#C9D6E8]">${r.public_reply || '--'}</span>
+                <span class="text-[#C9D6E8]">${escapeHtml(r.public_reply || '--')}</span>
               </div>
               <div class="p-3 rounded-lg bg-charcoal-950 hairline-border">
                 <span class="text-[9px] text-[#8B6CFF] uppercase tracking-wider block mb-1 font-semibold">Private DM:</span>
-                <span class="text-[#C9D6E8] whitespace-pre-line line-clamp-3 leading-relaxed">${r.reply_dm || '--'}</span>
+                <span class="text-[#C9D6E8] whitespace-pre-line line-clamp-3 leading-relaxed">${escapeHtml(r.reply_dm || '--')}</span>
               </div>
             </div>
           </div>
@@ -1829,6 +1856,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(globalTriggers)
         });
+        if (!checkAuth(res)) return;
         if (res.ok) {
           showToast('Global triggers updated.');
           renderGlobalTriggers();
@@ -1844,6 +1872,8 @@
     async function loadLogs() {
       try {
         const res = await fetch(`${API_BASE}/api/comments?limit=50`);
+        if (!checkAuth(res)) return;
+        if (!res.ok) return;
         const data = await res.json();
         activityLogs = data.comments || [];
         renderLogsTable(activityLogs);
@@ -1893,7 +1923,7 @@
               ${(c.processed_at || '').slice(0, 16)}
             </td>
             <td class="py-3.5 px-5 text-right">
-              <button onclick="deleteLogItem('${safeCid}')" class="text-[11px] font-mono text-coolgray-400 hover:text-[#FF4D6D] transition-colors">
+              <button data-comment-id="${safeCid}" onclick="deleteLogItem(this.dataset.commentId)" class="text-[11px] font-mono text-coolgray-400 hover:text-[#FF4D6D] transition-colors">
                 Clear
               </button>
             </td>
@@ -1916,7 +1946,8 @@
     async function deleteLogItem(commentId) {
       if (!confirm(`Delete comment record ${commentId}? This allows the bot to process it again if re-scanned.`)) return;
       try {
-        const res = await fetch(`${API_BASE}/api/comments/${commentId}`, { method: 'DELETE' });
+        const res = await fetch(`${API_BASE}/api/comments/${encodeURIComponent(commentId)}`, { method: 'DELETE' });
+        if (!checkAuth(res)) return;
         if (res.ok) {
           showToast('Record deleted.');
           loadLogs();
@@ -1938,8 +1969,15 @@
 
       try {
         const res = await fetch(`${API_BASE}/api/scan`, { method: 'POST' });
+        if (!checkAuth(res)) return;
         const data = await res.json();
-        showToast(`Scan complete: ${data.new_comments_processed} new comments found.`);
+        if (data.status === 'paused') {
+          showToast(data.message || 'Replier is paused.');
+        } else if (!res.ok) {
+          showToast(data.detail || 'Scan failed.');
+        } else {
+          showToast(`Scan complete: ${data.new_comments_processed} new comments found.`);
+        }
         loadLogs();
         loadStats();
       } catch (err) {
@@ -2006,6 +2044,12 @@
         const elVerify = document.getElementById('settingWebhookVerifyToken');
         if (elVerify) elVerify.value = data.webhook_verify_token || '';
 
+        const elAppSecret = document.getElementById('settingMetaAppSecret');
+        if (elAppSecret) {
+          elAppSecret.value = '';
+          elAppSecret.placeholder = data.has_app_secret ? 'Configured (leave blank to keep)' : 'Required to verify X-Hub-Signature-256 on /webhook';
+        }
+
         const elIgUser = document.getElementById('settingIgUsername');
         if (elIgUser) elIgUser.value = data.ig_username || '';
 
@@ -2045,12 +2089,19 @@
         payload.DASHBOARD_PASSWORD = newPass;
       }
 
+      const appSecretEl = document.getElementById('settingMetaAppSecret');
+      const appSecret = appSecretEl ? appSecretEl.value.trim() : '';
+      if (appSecret) {
+        payload.META_APP_SECRET = appSecret;
+      }
+
       try {
         const res = await fetch(`${API_BASE}/api/settings`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
+        if (!checkAuth(res)) return;
 
         if (!res.ok) {
           const err = await res.json();
@@ -2093,6 +2144,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
+        if (!checkAuth(res)) return;
 
         const data = await res.json();
         if (data.success) {
@@ -2127,8 +2179,9 @@
 
     function toggleTokenVisibility(inputId) {
       const input = document.getElementById(inputId);
-      const toggleText = document.getElementById('toggleTextPageAccessToken');
       if (!input) return;
+      const toggleId = 'toggleText' + String(inputId).replace(/^setting/, '');
+      const toggleText = document.getElementById(toggleId) || document.getElementById('toggleTextPageAccessToken');
       if (input.type === 'password') {
         input.type = 'text';
         if (toggleText) toggleText.textContent = 'Hide Token';

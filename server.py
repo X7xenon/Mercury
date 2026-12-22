@@ -8,6 +8,7 @@ import sys
 import json
 import re
 import time
+import hmac
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -27,21 +28,35 @@ import database
 import poll_engine
 import auth
 
-app = FastAPI(title="Mercury Meta Automation Engine", version="2.0.0")
+app = FastAPI(title="Mercury Meta Automation Engine", version="2.2.0")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS: same-origin dashboard only by default. Add explicit origins via env if needed.
+_allowed_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+if _allowed_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_allowed_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization"],
+    )
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 
 def get_valid_verify_tokens() -> set:
-    """Returns set of all authorized webhook verify tokens dynamically."""
+    """Returns set of authorized webhook verify tokens (env / DB only, no hardcoded values)."""
     tokens = {
-        "Mercury_Secret_Verify_Token_2026",
-        "ForgeBot_Secret_Verify_Token_2026",
         os.getenv("WEBHOOK_VERIFY_TOKEN", "").strip(),
         database.get_setting("WEBHOOK_VERIFY_TOKEN", "").strip()
     }
@@ -54,7 +69,41 @@ DASHBOARD_FILE = BASE_DIR / "static" / "dashboard.html"
 # AUTONOMOUS BACKGROUND COMMENT REPLIER ENGINE
 # -------------------------------------------------------------
 
-REPLIER_ACTIVE = False
+def _env_bool(name: str, default: bool = True) -> bool:
+    val = os.getenv(name)
+    if val is None or str(val).strip() == "":
+        return default
+    return str(val).strip().lower() in ("1", "true", "yes", "on")
+
+
+def is_replier_active() -> bool:
+    """Persistent replier state.
+
+    Order: DB setting REPLIER_ACTIVE -> env REPLIER_ENABLED (default false).
+    Fail-safe by default: the bot stays paused until explicitly enabled via
+    the dashboard toggle or REPLIER_ENABLED=true in the environment. This
+    preserves the intentional temporary shutdown while persisting operator
+    toggles across restarts.
+    """
+    try:
+        val = database.get_setting("REPLIER_ACTIVE")
+        if val is not None and str(val).strip() != "":
+            return str(val).strip().lower() in ("1", "true", "yes", "on")
+    except Exception:
+        pass
+    return _env_bool("REPLIER_ENABLED", False)
+
+
+def set_replier_active(active: bool) -> bool:
+    active = bool(active)
+    try:
+        database.save_setting("REPLIER_ACTIVE", "true" if active else "false")
+    except Exception as e:
+        print(f"[REPLIER STATE] Could not persist state: {e}")
+    return active
+
+
+REPLIER_ACTIVE = is_replier_active()
 LAST_SCAN_AT = None
 TOTAL_SCANS = 0
 COMMENTS_REPLIED_SESSION = 0
@@ -65,6 +114,37 @@ _POLL_LOCK = threading.Lock()
 _LAST_POLL_TIME = 0.0
 MIN_POLL_INTERVAL_SECONDS = 15.0
 
+# Login brute-force protection (per client IP)
+_LOGIN_FAILURES = {}
+_LOGIN_WINDOW_SECONDS = 300
+_LOGIN_MAX_ATTEMPTS = 8
+_LOGIN_LOCK = threading.Lock()
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _check_login_rate_limit(ip: str) -> bool:
+    now = time.time()
+    with _LOGIN_LOCK:
+        attempts = [t for t in _LOGIN_FAILURES.get(ip, []) if now - t < _LOGIN_WINDOW_SECONDS]
+        _LOGIN_FAILURES[ip] = attempts
+        return len(attempts) < _LOGIN_MAX_ATTEMPTS
+
+
+def _record_login_failure(ip: str):
+    with _LOGIN_LOCK:
+        _LOGIN_FAILURES.setdefault(ip, []).append(time.time())
+
+
+def _clear_login_failures(ip: str):
+    with _LOGIN_LOCK:
+        _LOGIN_FAILURES.pop(ip, None)
+
 
 def autonomous_polling_worker():
     global LAST_SCAN_AT, TOTAL_SCANS, COMMENTS_REPLIED_SESSION
@@ -72,8 +152,7 @@ def autonomous_polling_worker():
     time.sleep(3)  # Brief warmup
     while True:
         try:
-            with _STATS_LOCK:
-                is_active = REPLIER_ACTIVE
+            is_active = is_replier_active()
             if is_active:
                 new_found = poll_engine.scan_recent_comments(limit_media=12, dry_run=False)
                 with _STATS_LOCK:
@@ -103,21 +182,28 @@ async def favicon():
 
 
 @app.post("/api/auth/login")
-async def login(payload: dict = Body(...)):
-    username = payload.get("username", "")
-    password = payload.get("password", "")
+async def login(request: Request, payload: dict = Body(...)):
+    client_ip = _client_ip(request)
+    if not _check_login_rate_limit(client_ip):
+        raise HTTPException(status_code=429, detail="Too many login attempts. Try again in a few minutes.")
+
+    username = str(payload.get("username", "") or "")
+    password = str(payload.get("password", "") or "")
     if not auth.verify_credentials(username, password):
+        _record_login_failure(client_ip)
         raise HTTPException(status_code=401, detail="Access denied: Invalid operator credentials")
 
+    _clear_login_failures(client_ip)
     token = auth.create_session_token(username)
     resp = JSONResponse(content={"status": "authenticated", "user": username})
+    is_https = os.getenv("VERCEL") or request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
     resp.set_cookie(
         key=auth.COOKIE_NAME,
         value=token,
         max_age=auth.SESSION_DURATION_SECONDS,
         httponly=True,
         samesite="lax",
-        secure=True if os.getenv("VERCEL") else False,
+        secure=bool(is_https),
         path="/"
     )
     return resp
@@ -195,7 +281,14 @@ def serve_privacy_policy():
 # -------------------------------------------------------------
 
 @app.get("/api/status")
-def get_system_status():
+def get_system_status(request: Request):
+    """Public healthcheck (minimal). Full diagnostics require operator auth."""
+    if not auth.is_authenticated(request):
+        return {
+            "status": "online",
+            "brand": "Mercury",
+            "version": "2.2.0"
+        }
     page_id = meta_api.get_page_id()
     ig_id = meta_api.get_ig_account_id()
     token = meta_api.get_page_access_token()
@@ -204,16 +297,18 @@ def get_system_status():
     return {
         "status": "online",
         "brand": "Mercury",
-        "version": "2.1.0",
+        "version": "2.2.0",
         "service": "Mercury Instagram & Meta Growth Automation Engine",
         "instagram_account": ig_user,
         "page_id": page_id,
         "ig_business_id": ig_id,
         "has_access_token": bool(token),
+        "has_app_secret": bool(meta_api.get_app_secret()),
         "graph_api_version": meta_api.GRAPH_API_VERSION,
         "processed_comments_total": database.get_all_processed_count(),
         "discord_community": discord_url,
-        "webhook_url": "/webhook"
+        "webhook_url": "/webhook",
+        "replier_active": is_replier_active()
     }
 
 
@@ -222,23 +317,32 @@ def get_analytics(request: Request):
     """Returns deep performance metrics for DMs and Comment Replies."""
     auth.require_auth(request)
     summary = database.get_analytics_summary()
+    with _STATS_LOCK:
+        last_scan = LAST_SCAN_AT
+        total_scans = TOTAL_SCANS
+        session_processed = COMMENTS_REPLIED_SESSION
+    active = is_replier_active()
     summary["brand"] = "Mercury"
-    summary["engine_status"] = "Active & Polling"
-    summary["replier_active"] = REPLIER_ACTIVE
-    summary["last_scan_at"] = LAST_SCAN_AT or "Starting..."
-    summary["total_scans"] = TOTAL_SCANS
-    summary["session_processed"] = COMMENTS_REPLIED_SESSION
+    summary["engine_status"] = "Active & Polling" if active else "Paused"
+    summary["replier_active"] = active
+    summary["last_scan_at"] = last_scan or "Starting..."
+    summary["total_scans"] = total_scans
+    summary["session_processed"] = session_processed
     return summary
 
 
 @app.get("/api/replier/status")
 def get_replier_status(request: Request):
     auth.require_auth(request)
+    with _STATS_LOCK:
+        last_scan = LAST_SCAN_AT
+        total_scans = TOTAL_SCANS
+        session_processed = COMMENTS_REPLIED_SESSION
     return {
-        "active": REPLIER_ACTIVE,
-        "last_scan_at": LAST_SCAN_AT or "Starting...",
-        "total_scans": TOTAL_SCANS,
-        "session_processed": COMMENTS_REPLIED_SESSION,
+        "active": is_replier_active(),
+        "last_scan_at": last_scan or "Starting...",
+        "total_scans": total_scans,
+        "session_processed": session_processed,
         "interval_seconds": POLL_INTERVAL_SECONDS,
         "total_processed_db": database.get_all_processed_count()
     }
@@ -248,7 +352,7 @@ def get_replier_status(request: Request):
 def toggle_replier_status(request: Request):
     auth.require_auth(request)
     global REPLIER_ACTIVE
-    REPLIER_ACTIVE = not REPLIER_ACTIVE
+    REPLIER_ACTIVE = set_replier_active(not is_replier_active())
     return {
         "active": REPLIER_ACTIVE,
         "message": "Autonomous comment replier " + ("activated" if REPLIER_ACTIVE else "paused")
@@ -431,9 +535,22 @@ def get_triggers(request: Request):
 @app.post("/api/triggers")
 async def save_triggers(request: Request, payload: dict = Body(...)):
     auth.require_auth(request)
-    triggers_file = bot_engine.TRIGGERS_FILE
-    with open(triggers_file, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2, ensure_ascii=False)
+    if not isinstance(payload, dict) or not isinstance(payload.get("rules", []), list):
+        raise HTTPException(status_code=400, detail="Invalid triggers payload")
+
+    # Persist in DB settings (survives local restarts) + best-effort file mirror
+    try:
+        database.save_setting("GLOBAL_TRIGGERS_JSON", json.dumps(payload, ensure_ascii=False))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not save triggers: {e}")
+
+    try:
+        triggers_file = bot_engine.TRIGGERS_FILE
+        with open(triggers_file, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        print(f"[TRIGGERS NOTICE] Could not mirror triggers to file: {e}")
+
     return {"status": "saved", "triggers": payload}
 
 
@@ -491,7 +608,7 @@ def get_settings(request: Request):
     raw_page_id = meta_api.get_page_id()
     raw_ig_id = meta_api.get_ig_account_id()
     raw_app_id = database.get_setting("APP_ID") or os.getenv("APP_ID", "")
-    raw_webhook_token = database.get_setting("WEBHOOK_VERIFY_TOKEN") or os.getenv("WEBHOOK_VERIFY_TOKEN", "Mercury_Secret_Verify_Token_2026")
+    raw_webhook_token = database.get_setting("WEBHOOK_VERIFY_TOKEN") or os.getenv("WEBHOOK_VERIFY_TOKEN", "")
     raw_ig_username = meta_api.get_ig_username()
     raw_discord = database.get_setting("DISCORD_INVITE_URL") or os.getenv("DISCORD_INVITE_URL", "")
     raw_dash_user = database.get_setting("DASHBOARD_USERNAME") or os.getenv("DASHBOARD_USERNAME", "admin")
@@ -504,6 +621,7 @@ def get_settings(request: Request):
         "ig_business_account_id": raw_ig_id,
         "app_id": raw_app_id,
         "webhook_verify_token": raw_webhook_token,
+        "has_app_secret": bool(meta_api.get_app_secret()),
         "ig_username": raw_ig_username,
         "discord_invite_url": raw_discord,
         "dashboard_username": raw_dash_user,
@@ -517,14 +635,15 @@ async def update_settings(request: Request, payload: dict = Body(...)):
     auth.require_auth(request)
     allowed_keys = {
         "PAGE_ACCESS_TOKEN", "PAGE_ID", "IG_BUSINESS_ACCOUNT_ID",
-        "APP_ID", "WEBHOOK_VERIFY_TOKEN", "IG_USERNAME",
+        "APP_ID", "WEBHOOK_VERIFY_TOKEN", "META_APP_SECRET", "IG_USERNAME",
         "DISCORD_INVITE_URL", "DASHBOARD_USERNAME", "DASHBOARD_PASSWORD"
     }
     to_save = {}
     for k, v in payload.items():
         k_upper = k.upper().strip()
         if k_upper in allowed_keys and v is not None:
-            v_str = str(v).strip()
+            # Strip newlines/control chars to prevent .env line injection
+            v_str = str(v).replace("\r", "").replace("\n", "").strip()
             # If user kept the masked placeholder string (e.g. contains '••••'), do not overwrite
             if "•" in v_str:
                 continue
@@ -567,11 +686,11 @@ async def test_meta_connection(request: Request, payload: dict = Body(None)):
     import ssl
     import urllib.request
     import urllib.error
-    headers = {"User-Agent": "Mercury/1.0"}
+    headers = {"User-Agent": "Mercury/1.0", "Authorization": f"Bearer {token}"}
     ctx = ssl.create_default_context()
 
-    # 1. Test token validity via /me
-    target_endpoint = f"{meta_api.BASE_URL}/me?fields=id,name&access_token={token}"
+    # 1. Test token validity via /me (token sent via header, never in URL/logs)
+    target_endpoint = f"{meta_api.BASE_URL}/me?fields=id,name"
     try:
         req = urllib.request.Request(target_endpoint, headers=headers)
         with urllib.request.urlopen(req, timeout=8, context=ctx) as resp:
@@ -599,7 +718,7 @@ async def test_meta_connection(request: Request, payload: dict = Body(None)):
     ig_data = None
     if ig_id:
         try:
-            ig_endpoint = f"{meta_api.BASE_URL}/{ig_id}?fields=id,username,name&access_token={token}"
+            ig_endpoint = f"{meta_api.BASE_URL}/{ig_id}?fields=id,username,name"
             req_ig = urllib.request.Request(ig_endpoint, headers=headers)
             with urllib.request.urlopen(req_ig, timeout=8, context=ctx) as resp_ig:
                 ig_data = json.loads(resp_ig.read().decode("utf-8"))
@@ -622,26 +741,35 @@ def cron_poll(request: Request, limit: int = 2):
     Protected with debouncing and optional CRON_SECRET verification.
     """
     global _LAST_POLL_TIME
-    if not REPLIER_ACTIVE:
-        return {
-            "status": "paused",
-            "message": "Mercury is temporarily shut down.",
-            "processed_comments": 0,
-            "duration_seconds": 0.0,
-            "total_in_db": database.get_all_processed_count(),
-            "active_automations": len(database.get_video_automations()),
-            "scanned_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
-        }
 
-    now = time.time()
-
-    # Optional CRON_SECRET verification if set in environment
-    cron_secret = os.getenv("CRON_SECRET", "").strip()
+    # Cron authentication: CRON_SECRET (env or DB) is mandatory unless the
+    # caller is an authenticated dashboard operator.
+    cron_secret = (database.get_setting("CRON_SECRET") or os.getenv("CRON_SECRET", "")).strip()
     if cron_secret:
         auth_header = request.headers.get("Authorization", "")
         param_secret = request.query_params.get("secret", "")
-        if auth_header != f"Bearer {cron_secret}" and param_secret != cron_secret:
+        bearer = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
+        authorized = (bearer and hmac.compare_digest(bearer, cron_secret)) or (
+            param_secret and hmac.compare_digest(param_secret, cron_secret)
+        )
+        if not authorized:
             raise HTTPException(status_code=401, detail="Unauthorized: Invalid cron secret")
+    elif not auth.is_authenticated(request):
+        raise HTTPException(status_code=401, detail="Unauthorized: cron secret or operator session required")
+
+    if not is_replier_active():
+        return {
+            "status": "paused",
+            "message": "Mercury replier is paused.",
+            "processed_comments": 0,
+            "duration_seconds": 0.0,
+            "total_in_db": database.get_all_processed_count(),
+            "active_automations": sum(1 for a in database.get_video_automations().values() if a.get("is_active")),
+            "scanned_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+        }
+
+    limit = max(1, min(int(limit or 2), 10))
+    now = time.time()
 
     # Debounce protection: minimum 15 seconds between runs to protect Meta rate limits
     if (now - _LAST_POLL_TIME) < MIN_POLL_INTERVAL_SECONDS:
@@ -650,7 +778,7 @@ def cron_poll(request: Request, limit: int = 2):
             "message": "Scan recently completed. Meta API rate limit protected.",
             "duration_seconds": 0.0,
             "total_in_db": database.get_all_processed_count(),
-            "active_automations": len(database.get_video_automations()),
+            "active_automations": sum(1 for a in database.get_video_automations().values() if a.get("is_active")),
             "scanned_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
         }
 
@@ -664,7 +792,7 @@ def cron_poll(request: Request, limit: int = 2):
             "processed_comments": processed,
             "duration_seconds": elapsed,
             "total_in_db": database.get_all_processed_count(),
-            "active_automations": len(database.get_video_automations()),
+            "active_automations": sum(1 for a in database.get_video_automations().values() if a.get("is_active")),
             "scanned_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
         }
 
@@ -683,10 +811,11 @@ async def test_trigger(request: Request, payload: dict = Body(...)):
     clean_text = comment_text.upper().strip()
     words = set(re.findall(r"\w+", clean_text))
 
-    # Follow-Gate simulation check
-    if words.intersection({"FOLLOWED", "FOLLOW", "DONE", "UNLOCKED"}) or "FOLLOWED" in clean_text:
+    # Follow-Gate simulation check (read-only: does NOT write to the real database)
+    if words.intersection({"FOLLOWED", "DONE", "UNLOCKED"}):
         pending = database.get_pending_follow_gate(username)
-        unlocked_text = (pending.get("unlocked_dm") if pending else "") or "Awesome! Thanks for following @theabeerkumar. Here is your unlocked link:\nhttps://github.com/theabeerkumar"
+        ig_handle = meta_api.get_ig_username()
+        unlocked_text = (pending.get("unlocked_dm") if pending else "") or f"Awesome! Thanks for following @{ig_handle}. Here is your unlocked link:\nhttps://www.instagram.com/{ig_handle}/"
         return {
             "matched": True,
             "source": "follow_gate_unlock",
@@ -708,16 +837,10 @@ async def test_trigger(request: Request, payload: dict = Body(...)):
     is_follow_gate = match.get("enable_follow_gate", False)
     if is_follow_gate:
         unlocked_template = match.get("unlocked_dm") or match.get("reply_dm", "")
-        database.set_pending_follow_gate(
-            username=username,
-            user_id="test_sim_id",
-            media_id=media_id or "test_media",
-            comment_id=f"test_cmt_{int(time.time())}",
-            unlocked_dm=unlocked_template
-        )
+        ig_handle = meta_api.get_ig_username()
         gate_msg = match.get("follow_gate_message") or (
-            "Hey {username}! To unlock this link/guide, please make sure you follow @theabeerkumar first:\n\n"
-            "1. Follow: https://www.instagram.com/theabeerkumar/\n"
+            f"Hey {{username}}! To unlock this link/guide, please make sure you follow @{ig_handle} first:\n\n"
+            f"1. Follow: https://www.instagram.com/{ig_handle}/\n"
             "2. Once followed, reply 'FOLLOWED' to this DM to instantly get your link!"
         )
         return {
@@ -750,7 +873,15 @@ async def test_trigger(request: Request, payload: dict = Body(...)):
 def trigger_manual_scan(request: Request):
     auth.require_auth(request)
     """Runs an immediate scan across recent reels for new comments."""
-    new_found = poll_engine.scan_recent_comments(limit_media=15, dry_run=False)
+    if not is_replier_active():
+        return {
+            "status": "paused",
+            "message": "Replier is paused. Resume it before running a manual scan.",
+            "new_comments_processed": 0,
+            "total_processed_now": database.get_all_processed_count()
+        }
+    with _POLL_LOCK:
+        new_found = poll_engine.scan_recent_comments(limit_media=5, dry_run=False, max_batch=5)
     return {
         "status": "completed",
         "new_comments_processed": new_found,
@@ -768,91 +899,166 @@ async def verify_webhook(
     hub_verify_token: str = Query(None, alias="hub.verify_token"),
     hub_challenge: str = Query(None, alias="hub.challenge")
 ):
-    print(f"[MERCURY WEBHOOK VERIFY] mode={hub_mode}, token={hub_verify_token}, challenge={hub_challenge}")
+    valid_tokens = get_valid_verify_tokens()
+    token_ok = bool(hub_verify_token) and any(hmac.compare_digest(str(hub_verify_token), t) for t in valid_tokens)
 
-    if hub_mode == "subscribe" and (hub_verify_token in get_valid_verify_tokens()):
-        print("✅ Mercury Webhook verified successfully!")
-        return PlainTextResponse(content=hub_challenge)
-    
-    print("❌ Webhook verification failed. Token mismatch.")
+    if hub_mode == "subscribe" and token_ok and hub_challenge is not None:
+        print("[MERCURY WEBHOOK VERIFY] Verified successfully.")
+        return PlainTextResponse(content=str(hub_challenge))
+
+    print("[MERCURY WEBHOOK VERIFY] Verification failed. Token mismatch.")
     raise HTTPException(status_code=403, detail="Verification token mismatch")
 
 
 @app.post("/webhook")
 async def handle_webhook(request: Request):
-    if not REPLIER_ACTIVE:
-        return {"status": "paused", "message": "Mercury is temporarily shut down."}
+    # 1. Read bounded body and verify Meta HMAC-SHA256 signature BEFORE trusting any payload
+    raw_body = await request.body()
+    if len(raw_body) > 1_000_000:
+        raise HTTPException(status_code=413, detail="Webhook payload too large")
+    signature = request.headers.get("X-Hub-Signature-256", "")
+    if not meta_api.verify_webhook_signature(raw_body, signature):
+        print("[WEBHOOK SECURITY] Rejected request with missing/invalid signature.")
+        raise HTTPException(status_code=403, detail="Invalid webhook signature")
 
-    payload = await request.json()
+    if not is_replier_active():
+        return {"status": "paused", "message": "Mercury replier is paused."}
+
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("payload must be an object")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+
     print(f"\n[MERCURY EVENT RECEIVED] {json.dumps(payload, indent=2)}")
 
-    entry_list = payload.get("entry", [])
+    entry_list = payload.get("entry", []) if isinstance(payload, dict) else []
     results = []
+    ig_id = str(meta_api.get_ig_account_id() or "")
+    page_id = str(meta_api.get_page_id() or "")
+    own_handles = {
+        (meta_api.get_ig_username() or "").strip().lower().lstrip("@"),
+        (database.get_setting("IG_USERNAME") or "").strip().lower().lstrip("@"),
+    }
+    own_handles.discard("")
+    own_handles.discard("your_instagram_handle")
+
+    allowed_entry_ids = {x for x in (ig_id, page_id) if x}
 
     for entry in entry_list:
+        if not isinstance(entry, dict):
+            continue
+        entry_id = str(entry.get("id") or "")
+        if entry_id and allowed_entry_ids and entry_id not in allowed_entry_ids:
+            print(f"[WEBHOOK SECURITY] Ignoring entry for unconfigured account id {entry_id}.")
+            continue
+
         # 1. Instagram comments changes
-        changes = entry.get("changes", [])
+        changes = entry.get("changes", []) or []
         for change in changes:
+            if not isinstance(change, dict):
+                continue
             field = change.get("field")
-            val = change.get("value", {})
+            val = change.get("value", {}) or {}
+            if not isinstance(val, dict):
+                continue
 
             if field in ("comments", "comment"):
+                # Ignore deletions / hides
+                verb = (val.get("verb") or "add").lower()
+                if verb not in ("add", "added", ""):
+                    continue
+
                 cid = val.get("id") or val.get("comment_id")
                 text = val.get("text") or val.get("message", "")
                 media = val.get("media", {})
                 media_id = media.get("id") if isinstance(media, dict) else (val.get("media_id") or val.get("post_id"))
-                from_user = val.get("from", {})
+                from_user = val.get("from", {}) or {}
+                if not isinstance(from_user, dict):
+                    from_user = {}
                 username = from_user.get("username") or from_user.get("name", "user")
                 user_id = from_user.get("id")
+                user_id_str = str(user_id or "")
 
-                if cid and text:
-                    print(f"📩 Mercury Comment Event: @{username} on media {media_id}: '{text}'")
-                    res = bot_engine.process_incoming_comment(
-                        comment_id=cid,
-                        media_id=media_id,
-                        username=username,
-                        comment_text=text,
-                        post_public_reply=True,
-                        user_id=user_id
-                    )
-                    results.append(res)
-
-        # 2. Direct Messages (messaging events)
-        messaging = entry.get("messaging", [])
-        for msg_event in messaging:
-            sender_id = msg_event.get("sender", {}).get("id")
-            msg = msg_event.get("message", {})
-            msg_text = msg.get("text", "")
-            
-            if msg_text and not msg.get("is_echo"):
-                print(f"💬 Mercury Direct Message from {sender_id}: '{msg_text}'")
-                clean_msg = msg_text.upper().strip()
-                words = set(re.findall(r"\w+", clean_msg))
-
-                # If user replied FOLLOWED / DONE / FOLLOW in DM, unlock their pending resource!
-                if words.intersection({"FOLLOWED", "FOLLOW", "DONE", "UNLOCKED"}) or "FOLLOWED" in clean_msg:
-                    unlocked_gate = database.unlock_follow_gate(user_id=sender_id)
-                    if unlocked_gate:
-                        ig_handle = meta_api.get_ig_username()
-                        unlocked_text = unlocked_gate.get("unlocked_dm") or f"Awesome! Thanks for following @{ig_handle}. Here is your unlocked link:\nhttps://www.instagram.com/{ig_handle}/"
-                        print(f"🔓 Follow-Gate unlocked via DM for user {sender_id}! Sending unlocked link...")
-                        meta_api.send_direct_message(recipient_id=sender_id, message_text=unlocked_text)
-                        results.append({"status": "follow_gate_unlocked_via_dm", "user_id": sender_id})
-                        continue
-
-                # Keyword match for direct message
-                dm_rule = bot_engine.match_comment(msg_text)
-                if dm_rule and dm_rule.get("reply_dm"):
-                    reply_text = bot_engine.safe_format(dm_rule.get("reply_dm", ""), "")
-                    meta_api.send_direct_message(recipient_id=sender_id, message_text=reply_text)
-                    if dm_rule.get("reply_dm_2"):
-                        time.sleep(1.2)
-                        reply_text_2 = bot_engine.safe_format(dm_rule.get("reply_dm_2", ""), "")
-                        meta_api.send_direct_message(recipient_id=sender_id, message_text=reply_text_2)
-                    results.append({"status": "dm_keyword_replied", "sender": sender_id, "matched": dm_rule.get("matched_keyword")})
+                # Never process our own account's comments / events
+                if (ig_id and user_id_str == ig_id) or (page_id and user_id_str == page_id):
+                    continue
+                if str(username or "").strip().lower().lstrip("@") in own_handles:
                     continue
 
-                results.append({"status": "dm_received", "sender": sender_id, "text": msg_text})
+                if cid and text:
+                    print(f"[Mercury Comment Event] @{username} on media {media_id}: '{text[:80]}'")
+                    try:
+                        res = bot_engine.process_incoming_comment(
+                            comment_id=cid,
+                            media_id=media_id,
+                            username=username,
+                            comment_text=text,
+                            post_public_reply=True,
+                            user_id=user_id
+                        )
+                        results.append(res)
+                    except Exception as e:
+                        print(f"[WEBHOOK COMMENT ERROR] {e}")
+
+        # 2. Direct Messages (messaging events)
+        messaging = entry.get("messaging", []) or []
+        for msg_event in messaging:
+            if not isinstance(msg_event, dict):
+                continue
+            sender_id = str((msg_event.get("sender", {}) or {}).get("id") or "")
+            msg = msg_event.get("message", {}) or {}
+            msg_text = msg.get("text", "") or ""
+
+            if not sender_id or not msg_text or msg.get("is_echo"):
+                continue
+            if sender_id in (ig_id, page_id) and sender_id:
+                continue
+
+            print(f"[Mercury Direct Message] from {sender_id}: '{msg_text[:80]}'")
+            clean_msg = msg_text.upper().strip()
+            words = set(re.findall(r"\w+", clean_msg))
+            dm_cid = f"dm_{sender_id}_{msg.get('mid') or msg_event.get('timestamp') or int(time.time())}"
+
+            if database.is_comment_processed(dm_cid):
+                continue
+
+            # If user replied FOLLOWED / DONE in DM, unlock their pending resource
+            if words.intersection(bot_engine.FOLLOW_CONFIRM_TOKENS):
+                unlocked_gate = database.unlock_follow_gate(user_id=sender_id)
+                if unlocked_gate:
+                    database.mark_comment_processed(dm_cid, "dm", sender_id, msg_text, "follow_gate_unlocked")
+                    ig_handle = meta_api.get_ig_username()
+                    unlocked_text = unlocked_gate.get("unlocked_dm") or f"Awesome! Thanks for following @{ig_handle}. Here is your unlocked link:\nhttps://www.instagram.com/{ig_handle}/"
+                    print(f"[Follow-Gate] Unlocked via DM for user {sender_id}. Sending link...")
+                    meta_api.send_direct_message(recipient_id=sender_id, message_text=unlocked_text)
+                    results.append({"status": "follow_gate_unlocked_via_dm", "user_id": sender_id})
+                    continue
+
+            # Anti-spam cooldown / hourly cap for DM keyword replies
+            if database.was_user_contacted_recently(sender_id, bot_engine.USER_COOLDOWN_HOURS):
+                database.mark_comment_ignored(dm_cid, "dm", "user_cooldown")
+                continue
+            if database.count_recent_messages(1.0) >= bot_engine.MAX_MESSAGES_PER_HOUR:
+                continue
+
+            # Keyword match for direct message (explicit rules only, no default spam rule)
+            dm_rule = bot_engine.match_comment(msg_text)
+            if dm_rule and dm_rule.get("reply_dm"):
+                if not database.try_reserve_comment(dm_cid, "dm", sender_id, msg_text):
+                    continue
+                reply_text = bot_engine.safe_format(dm_rule.get("reply_dm", ""), "")
+                res1 = meta_api.send_direct_message(recipient_id=sender_id, message_text=reply_text)
+                if dm_rule.get("reply_dm_2") and bot_engine._dm_ok(res1):
+                    time.sleep(1.2)
+                    reply_text_2 = bot_engine.safe_format(dm_rule.get("reply_dm_2", ""), "")
+                    meta_api.send_direct_message(recipient_id=sender_id, message_text=reply_text_2)
+                database.update_comment_result(dm_cid, reply_text)
+                results.append({"status": "dm_keyword_replied", "sender": sender_id, "matched": dm_rule.get("matched_keyword")})
+                continue
+
+            results.append({"status": "dm_received", "sender": sender_id})
 
     return {"status": "ok", "results": results}
 

@@ -21,11 +21,18 @@ jobs:
           MERCURY_APP_URL: ${{ secrets.MERCURY_APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          TARGET_URL="${MERCURY_APP_URL:-https://your-mercury-app.vercel.app}/api/cron/poll?limit=2"
-          AUTH_HEADER=""
-          if [ -n "$CRON_SECRET" ]; then
-            AUTH_HEADER="-H \"Authorization: Bearer $CRON_SECRET\""
+          if [ -z "$MERCURY_APP_URL" ]; then
+            echo "MERCURY_APP_URL secret is not configured. Skipping."
+            exit 1
           fi
+          TARGET_URL="${MERCURY_APP_URL%/}/api/cron/poll?limit=2"
           echo "Triggering Mercury autonomous poller on $TARGET_URL..."
-          HTTP_RESPONSE=$(curl -sS -m 20 -w "\nHTTP_STATUS:%{http_code}" $AUTH_HEADER "$TARGET_URL" || true)
+          if [ -n "$CRON_SECRET" ]; then
+            HTTP_RESPONSE=$(curl -sS -m 20 -w "\nHTTP_STATUS:%{http_code}" \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              "$TARGET_URL" || true)
+          else
+            echo "CRON_SECRET is not configured; endpoint will reject unauthenticated calls."
+            HTTP_RESPONSE=$(curl -sS -m 20 -w "\nHTTP_STATUS:%{http_code}" "$TARGET_URL" || true)
+          fi
           echo "$HTTP_RESPONSE"

@@ -6,15 +6,16 @@ Provides session token generation, verification, and route protection.
 import os
 import hmac
 import hashlib
+import secrets
 import time
 from fastapi import Request, HTTPException, status
-from fastapi.responses import JSONResponse
 
-# Credentials loaded dynamically from SQLite settings or environment variables
-DEFAULT_USERNAME = os.getenv("DASHBOARD_USERNAME", "admin").strip()
-DEFAULT_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "").strip()
 COOKIE_NAME = "mercury_session"
 SESSION_DURATION_SECONDS = 60 * 60 * 24 * 30  # 30 days
+
+# Per-process fallback secret (never a hardcoded constant). Generated randomly
+# on first use if neither DB settings nor environment provides AUTH_SECRET.
+_FALLBACK_SECRET = None
 
 
 def get_target_username() -> str:
@@ -25,7 +26,7 @@ def get_target_username() -> str:
             return val
     except Exception:
         pass
-    return os.getenv("DASHBOARD_USERNAME", DEFAULT_USERNAME).strip()
+    return os.getenv("DASHBOARD_USERNAME", "admin").strip()
 
 
 def get_target_password() -> str:
@@ -36,10 +37,16 @@ def get_target_password() -> str:
             return val
     except Exception:
         pass
-    return os.getenv("DASHBOARD_PASSWORD", DEFAULT_PASSWORD).strip()
+    return os.getenv("DASHBOARD_PASSWORD", "").strip()
 
 
 def get_auth_secret() -> bytes:
+    """Resolves the session signing secret.
+
+    Order: DB setting -> env AUTH_SECRET -> randomly generated secret persisted
+    in DB settings (or process-local fallback when DB is unavailable).
+    There is NO hardcoded default secret.
+    """
     try:
         import database
         val = database.get_setting("AUTH_SECRET")
@@ -47,21 +54,35 @@ def get_auth_secret() -> bytes:
             return val.encode("utf-8")
     except Exception:
         pass
-    return os.getenv("AUTH_SECRET", "Mercury_Auth_Secret_Key_Secure_9988").encode("utf-8")
+
+    env_val = os.getenv("AUTH_SECRET", "").strip()
+    if env_val:
+        return env_val.encode("utf-8")
+
+    global _FALLBACK_SECRET
+    try:
+        import database
+        generated = secrets.token_hex(32)
+        database.save_setting("AUTH_SECRET", generated)
+        return generated.encode("utf-8")
+    except Exception:
+        if _FALLBACK_SECRET is None:
+            _FALLBACK_SECRET = secrets.token_hex(32)
+        return _FALLBACK_SECRET.encode("utf-8")
 
 
 def verify_credentials(username: str, password: str) -> bool:
     """Verifies username and password against dynamic settings or environment variables."""
     target_user = get_target_username()
     target_pass = get_target_password()
-    
+
     if not target_pass:
         print("[AUTH WARNING] DASHBOARD_PASSWORD is not set in settings or environment!")
         return False
-    
+
     # Constant-time comparison to prevent timing attacks
-    user_ok = hmac.compare_digest(username.strip(), target_user)
-    pass_ok = hmac.compare_digest(password.strip(), target_pass)
+    user_ok = hmac.compare_digest(str(username or "").strip(), target_user)
+    pass_ok = hmac.compare_digest(str(password or "").strip(), target_pass)
     return user_ok and pass_ok
 
 
@@ -78,7 +99,8 @@ def verify_session_token(token: str) -> bool:
     """Validates the session token signature and expiration."""
     if not token or ":" not in token:
         return False
-    parts = token.split(":")
+    # rsplit from the right so usernames containing ':' still work
+    parts = token.rsplit(":", 2)
     if len(parts) != 3:
         return False
     username, expires_at_str, signature = parts

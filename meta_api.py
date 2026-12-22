@@ -6,6 +6,8 @@ Handles Private Replies, Comment Fetching, Direct Messaging, and Public Comment 
 import os
 import json
 import ssl
+import hmac
+import hashlib
 import urllib.request
 import urllib.error
 from pathlib import Path
@@ -67,7 +69,40 @@ def get_ig_username() -> str:
             return val
     except Exception:
         pass
-    return os.getenv("IG_USERNAME", os.getenv("DASHBOARD_USERNAME", "your_instagram_handle")).strip()
+    return os.getenv("IG_USERNAME", "your_instagram_handle").strip()
+
+
+def get_app_secret() -> str:
+    """Resolves the Meta App Secret used to verify X-Hub-Signature-256."""
+    try:
+        import database
+        val = database.get_setting("META_APP_SECRET")
+        if val:
+            return val
+    except Exception:
+        pass
+    for env_key in ("META_APP_SECRET", "FACEBOOK_APP_SECRET", "APP_SECRET"):
+        val = os.getenv(env_key, "").strip()
+        if val:
+            return val
+    return ""
+
+
+def verify_webhook_signature(raw_body: bytes, signature_header: str) -> bool:
+    """Verifies Meta webhook HMAC-SHA256 signature.
+
+    Returns False whenever the app secret is missing or the signature does not
+    match, so unsigned / forged webhook payloads are always rejected.
+    """
+    app_secret = get_app_secret()
+    if not app_secret:
+        print("[WEBHOOK SECURITY] META_APP_SECRET is not configured - rejecting unsigned webhook.")
+        return False
+    if not signature_header or not signature_header.startswith("sha256="):
+        return False
+    expected = hmac.new(app_secret.encode("utf-8"), raw_body or b"", hashlib.sha256).hexdigest()
+    provided = signature_header.split("=", 1)[1].strip().lower()
+    return hmac.compare_digest(expected, provided)
 
 
 # Backward-compatible property-like module getters
@@ -83,23 +118,26 @@ def __getattr__(name):
 
 def _request(endpoint: str, method: str = "GET", payload: dict = None) -> dict:
     url = f"{BASE_URL}/{endpoint}"
-    separator = "&" if "?" in url else "?"
     token = get_page_access_token()
-    url_with_token = f"{url}{separator}access_token={token}"
+    if not token:
+        return {"error": 400, "message": "PAGE_ACCESS_TOKEN is not configured."}
 
+    # Pass the token in the Authorization header (avoids leaking it in URLs/logs)
     headers = {
         "User-Agent": "Mercury/1.0",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}"
     }
 
     data = None
     if payload:
         data = json.dumps(payload).encode("utf-8")
 
-    req = urllib.request.Request(url_with_token, data=data, headers=headers, method=method)
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    timeout = float(os.getenv("META_TIMEOUT_SECONDS", "8"))
 
     try:
-        with urllib.request.urlopen(req, timeout=5, context=ctx) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         error_body = e.read().decode("utf-8")
@@ -245,7 +283,11 @@ def send_follow_gate_message(comment_id: str, text: str, account_username: str =
         }
     ]
 
-    # 1. If 24-hr session exists for user_id, try Generic Template card
+    # 1. Comment-triggered private reply: always attempt Follow button via comment_id first
+    if comment_id:
+        return send_private_reply_with_buttons(comment_id=comment_id, text=text, buttons=buttons)
+
+    # 2. If a 24-hr session exists for user_id, try Generic Template card
     if user_id:
         page_id = get_page_id()
         endpoint = f"{page_id}/messages"
@@ -270,10 +312,9 @@ def send_follow_gate_message(comment_id: str, text: str, account_username: str =
         res = _request(endpoint, method="POST", payload=payload)
         if "error" not in res:
             return {"status": "success", "mode": "generic_template_user", "res": res}
+        return send_direct_message(recipient_id=user_id, message_text=text)
 
-    # 2. Try Button Template or plain text via comment_id
-    res_btn = send_private_reply_with_buttons(comment_id=comment_id, text=text, buttons=buttons)
-    return res_btn
+    return {"error": 400, "message": "Neither comment_id nor user_id provided."}
 
 
 def send_two_dms(comment_id: str, message1: str, message2: str, user_id: str = None) -> dict:

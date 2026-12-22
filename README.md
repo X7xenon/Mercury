@@ -138,8 +138,9 @@ PAGE_ID=your_facebook_page_id_here
 IG_BUSINESS_ACCOUNT_ID=your_instagram_business_account_id_here
 APP_ID=your_meta_app_id_here
 
-# Webhook Handshake Security
-WEBHOOK_VERIFY_TOKEN=Mercury_Secret_Verify_Token_2026
+# Webhook Handshake & Signature Security
+WEBHOOK_VERIFY_TOKEN=replace_with_a_long_random_token
+META_APP_SECRET=your_meta_app_secret_here
 PORT=8000
 
 # Profile & Community Customization
@@ -149,7 +150,11 @@ DISCORD_INVITE_URL=https://discord.gg/your-community
 # Dashboard Operator Security
 DASHBOARD_USERNAME=admin
 DASHBOARD_PASSWORD=YourSecurePassword123!
-AUTH_SECRET=Mercury_Auth_Secret_Key_Secure_9988
+# Leave empty to auto-generate a random per-install secret, or set a long random value
+AUTH_SECRET=
+
+# Replier fail-safe switch (default paused; set true to enable live sending)
+REPLIER_ENABLED=false
 ```
 
 ---
@@ -159,8 +164,9 @@ AUTH_SECRET=Mercury_Auth_Secret_Key_Secure_9988
 For zero-latency instantaneous comment replies:
 1. In Meta App Dashboard, go to **Webhooks** > **Instagram**.
 2. Set **Callback URL**: `https://<your-domain-or-tunnel>/webhook`
-3. Set **Verify Token**: `Mercury_Secret_Verify_Token_2026` (or custom token from Settings).
+3. Set **Verify Token**: the value of your `WEBHOOK_VERIFY_TOKEN` (or the custom token from Settings).
 4. Subscribe to the **`comments`** and **`messages`** fields.
+5. Set the Meta App Secret (`META_APP_SECRET`) in your environment. Every `POST /webhook` request is verified against `X-Hub-Signature-256`; unsigned or forged requests are rejected with `403`.
 
 ---
 
