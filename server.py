@@ -54,7 +54,7 @@ DASHBOARD_FILE = BASE_DIR / "static" / "dashboard.html"
 # AUTONOMOUS BACKGROUND COMMENT REPLIER ENGINE
 # -------------------------------------------------------------
 
-REPLIER_ACTIVE = True
+REPLIER_ACTIVE = False
 LAST_SCAN_AT = None
 TOTAL_SCANS = 0
 COMMENTS_REPLIED_SESSION = 0
@@ -622,6 +622,17 @@ def cron_poll(request: Request, limit: int = 2):
     Protected with debouncing and optional CRON_SECRET verification.
     """
     global _LAST_POLL_TIME
+    if not REPLIER_ACTIVE:
+        return {
+            "status": "paused",
+            "message": "Mercury is temporarily shut down.",
+            "processed_comments": 0,
+            "duration_seconds": 0.0,
+            "total_in_db": database.get_all_processed_count(),
+            "active_automations": len(database.get_video_automations()),
+            "scanned_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+        }
+
     now = time.time()
 
     # Optional CRON_SECRET verification if set in environment
@@ -769,6 +780,9 @@ async def verify_webhook(
 
 @app.post("/webhook")
 async def handle_webhook(request: Request):
+    if not REPLIER_ACTIVE:
+        return {"status": "paused", "message": "Mercury is temporarily shut down."}
+
     payload = await request.json()
     print(f"\n[MERCURY EVENT RECEIVED] {json.dumps(payload, indent=2)}")
 
